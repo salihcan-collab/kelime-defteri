@@ -12,13 +12,41 @@ Aralıklı tekrar (spaced repetition), deste sistemi, sekiz farklı alıştırma
 
 ## 1. Nasıl çalıştırılır
 
+### Uygulama olarak yükle (önerilen)
+
+Lexio şu adreste yayında: **https://salihcan-collab.github.io/kelime-defteri/**
+
+1. Adresi **Chrome** veya **Edge**'de aç.
+2. Adres çubuğunun sağ ucundaki **yükle** simgesine bas — ya da uygulamada
+   **Settings → Lexio as an app → Install Lexio**.
+3. Lexio kendi penceresinde açılır; Başlat menüsünde ve masaüstünde simgesi olur.
+
+Yüklendikten sonra:
+
+- **İnternet gerekmez.** Bütün dosyaları bilgisayarında tutar; bağlantı yokken de açılır
+  ve çalışır. (Yalnızca isteğe bağlı yapay zekâ özellikleri internet ister.)
+- **Kendiliğinden güncellenir.** GitHub'a yeni bir sürüm gönderildiğinde uygulama onu
+  arka planda indirir ve **bir sonraki açılışta** yeni sürümle başlar. Açık pencere
+  ortasında değişmez.
+- Python, `.bat` dosyası veya klasör indirmek gerekmez.
+
+> **Daha önce başka yerden kullandıysan kelimelerini taşı.** Tarayıcı kayıtları açıldığı
+> adrese göre ayrı tutar: dosyaya çift tıklayarak ya da `localhost` üzerinden kullandığın
+> Lexio'nun kelimeleri yeni adrese kendiliğinden gelmez. Bir kez yapman yeterli:
+> 1. Eski Lexio'da **Settings → Your data → Download backup (.json)**.
+> 2. Yüklediğin uygulamada **Settings → Restore from backup** → dosyayı seç →
+>    **Replace** → **Restore**. Kelimeler, tekrar geçmişi ve ayarlar olduğu gibi gelir.
+
+### İnternetsiz, klasörden
+
 Kod bilgisi, kurulum, hesap veya internet gerekmez.
 
 1. Bu klasörü bilgisayarına indir (GitHub'da yeşil **Code** düğmesi → **Download ZIP**) ve ZIP'i çıkar.
 2. Klasördeki **`index.html`** dosyasına çift tıkla.
 3. Uygulama varsayılan tarayıcında açılır. Hepsi bu.
 
-Sık kullanmak için tarayıcıda sayfayı yer imlerine ekleyebilirsin.
+Sık kullanmak için tarayıcıda sayfayı yer imlerine ekleyebilirsin. Bu yolla açılan Lexio
+kendiliğinden güncellenmez; yeni sürüm için klasörü yeniden indirmen gerekir.
 
 **Tarayıcı önerisi:** Chrome, Edge veya Firefox. Safari'de dosyaya çift tıklayarak açmak
 bazı sürümlerde kaydetmeyi engelleyebilir; bu durumda aşağıdaki *Sorun giderme* bölümüne bak.
@@ -34,6 +62,9 @@ Bunun iki sınırı var, ikisi de kolayca çözülür:
 
 - Tarayıcı geçmişini/site verilerini temizlersen kayıt da silinir.
 - Başka bir bilgisayara geçersen kayıt taşınmaz.
+- Kayıtlar **açıldığı adrese göre** ayrıdır: yüklenen uygulama, dosyadan açılan sayfa ve
+  `localhost` üç ayrı yerdir, biri diğerinin kelimelerini görmez. Taşımak için yedek al ve
+  diğerinde geri yükle (yukarıdaki *Uygulama olarak yükle* bölümündeki kutu).
 
 Bu yüzden **ara sıra yedek al**: sol alttaki **Save backup file** düğmesi ya da
 **Settings → Your data → Download backup (.json)**. Bu bir `.json` dosyası indirir.
@@ -511,7 +542,12 @@ gizli sekme). Çözüm: klasördeki **`sunucu-baslat.command`** (Mac) veya
 çalışır ve kaydetme sorunsuz olur. (Bu dosyalar bilgisayarında Python gerektirir;
 yoksa Chrome veya Firefox kullanmak da sorunu çözer.)
 
-**Yeni sürümü indirdim ama uygulama eski hâliyle açılıyor**
+**Yüklediğim uygulama yeni sürüme geçmedi**
+Yeni sürüm, uygulama açıkken arka planda indirilir ve "A new version of Lexio is ready"
+der; **bir sonraki açılışta** devreye girer. Lexio'nun bütün pencerelerini kapatıp yeniden
+aç. Yayına gönderilen bir değişikliğin GitHub Pages'e ulaşması bir iki dakika sürebilir.
+
+**Klasörden açtığım Lexio eski hâliyle açılıyor**
 Tarayıcı `app.js` gibi dosyaları önbelleğe almış olabilir. `sunucu-baslat` artık
 her dosyayı "bunu saklama" diyerek gönderdiği için bu olmamalı; yine de olursa
 sayfada **Ctrl+F5** (Mac'te **Cmd+Shift+R**) yap — bu, önbelleği yok sayarak
@@ -545,11 +581,17 @@ storage.js   kaydetme, yedekleme, içe/dışa aktarma, istatistik hesapları
 ai.js        isteğe bağlı yapay zekâ katmanı
 app.js       ekranlar, çalışma seansı, test motoru
 
+manifest.webmanifest  uygulamanın adı, simgesi ve penceresi — tarayıcının onu yükleyebilmesi için
+sw.js                 yüklü uygulamanın dosyalarını saklar: internetsiz açılış ve güncellemeler
+icons/                uygulama simgeleri
+.nojekyll             GitHub Pages dosyaları olduğu gibi yayınlasın diye
+
 sunucu.py            uygulamayı http://localhost:8000 üzerinden açan küçük sunucu
 sunucu-baslat.bat    aynısı, Windows'ta çift tıklamak için
 sunucu-baslat.command  aynısı, Mac'te
 
 tools/       desteyi kuran ve denetleyen araçlar — uygulamayı çalıştırmak için gerekmez
+             (stamp-sw.js: bir değişiklikten sonra sw.js'in sürümünü günceller)
 tests/       tarayıcıda çalışan gerileme (regression) sınamaları
 ```
 

@@ -617,10 +617,14 @@ const head = (s) => console.log('\n— ' + s + ' —');
     /* Hugging, not merely growing: the twin span the box is measured against
        says how wide the word really is, and the box should hold that and a
        caret's worth, not a reserved strip of characters. */
+    /* From the box's outer edge inward, not from clientWidth: newer Chromium
+       already leaves an input's padding out of clientWidth, and subtracting
+       it again read as the word overflowing by 18px when it fit with 2. */
     const ghost = document.getElementById('senseGhost');
-    const pad = (() => { const cs = getComputedStyle(input);
-      return parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight); })();
-    const slack = ghost ? input.clientWidth - pad - ghost.offsetWidth : -1;
+    const frame = (() => { const cs = getComputedStyle(input);
+      return parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) +
+             parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth); })();
+    const slack = ghost ? Math.round(input.getBoundingClientRect().width - frame - ghost.offsetWidth) : -1;
     return { before, open, typed, pill: pill, boxed: boxed, slack: slack,
              narrow: narrow, wide: wide, gap: gap, shortGap: shortGap };
   });
@@ -2568,7 +2572,11 @@ const head = (s) => console.log('\n— ' + s + ' —');
   const topBtn = await page.$('#toTop');
   if (topBtn) {
     await topBtn.click();
-    await page.waitForTimeout(700);
+    /* Until the scroll has settled, not for a fixed time: a smooth scroll
+       takes as long as the machine takes — 700ms was enough on one container
+       and ended 66px short on the next, still gliding. */
+    await page.waitForFunction(() => document.getElementById('scrollArea').scrollTop < 40, null, { timeout: 3000 })
+      .catch(() => {});
     const back = await page.evaluate(() => document.getElementById('scrollArea').scrollTop);
     is(back < 40, `back-to-top returns to the top (${Math.round(back)}px)`);
   } else {
@@ -2713,6 +2721,63 @@ const head = (s) => console.log('\n— ' + s + ' —');
     return { before: wordsBefore, after: Store.state.cards.length };
   });
   is(restore.after === restore.before, `restoring a backup brings all ${restore.before} words back`);
+
+  /* ------------------------------------------------------------------ *
+     13b. Lexio as an installed app.
+
+     Published on GitHub Pages it installs as an app; sw.js keeps every file
+     it needs so it opens without a connection. Two ways that silently breaks:
+     a script added to index.html but not to the service worker's list (the
+     installed app then fails offline, and only offline), and a change that is
+     not stamped into sw.js's VERSION (the installed app never sees it). The
+     browser side — installable, offline, updates — is exercised over HTTP in
+     the browser tests; here, over file://, it must simply stay out of the way.
+   * ------------------------------------------------------------------ */
+  head('the installed app');
+  const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const stamp = require(path.join(ROOT, 'tools', 'stamp-sw.js'));
+  const shell = stamp.shellFiles(swSrc);
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const loaded = [].concat(
+    (indexHtml.match(/<script src="([^"]+)"/g) || []).map(s => /"([^"]+)"/.exec(s)[1]),
+    (indexHtml.match(/<link rel="stylesheet" href="([^"]+)"/g) || []).map(s => /href="([^"]+)"/.exec(s)[1]),
+    (indexHtml.match(/<link rel="(?:manifest|icon|apple-touch-icon)"[^>]*href="([^"]+)"/g) || [])
+      .map(s => /href="([^"]+)"/.exec(s)[1]));
+  const unlisted = loaded.filter(f => shell.indexOf(f) === -1);
+  is(loaded.length >= 8 && !unlisted.length,
+     `every file index.html loads is kept for offline use (${loaded.length} checked` +
+     (unlisted.length ? '; missing: ' + unlisted.join(', ') : '') + ')');
+  const want = stamp.fingerprint(swSrc), have = stamp.current(swSrc);
+  is(have === want, have === want
+    ? `sw.js VERSION matches the files it ships (${have})`
+    : `sw.js VERSION is stale (${have}, the files say ${want}) — run: node tools/stamp-sw.js`);
+  let manifest = null;
+  try { manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8')); } catch (e) {}
+  /* a PNG says its own size in its header: bytes 16-23, width then height */
+  const pngSize = (f) => { const b = fs.readFileSync(path.join(ROOT, f)); return b.readUInt32BE(16) + 'x' + b.readUInt32BE(20); };
+  const icons = manifest ? manifest.icons.map(i => ({ ok: fs.existsSync(path.join(ROOT, i.src)) && pngSize(i.src) === i.sizes,
+                                                       sizes: i.sizes, purpose: i.purpose })) : [];
+  is(manifest && manifest.name && manifest.short_name === 'Lexio' && manifest.display === 'standalone' &&
+     manifest.start_url === './' && manifest.scope === './',
+     'the manifest names the app and opens it in a window of its own, from its own folder');
+  is(icons.length >= 3 && icons.every(i => i.ok) && icons.some(i => i.sizes === '192x192') &&
+     icons.some(i => i.sizes === '512x512' && i.purpose === 'any') && icons.some(i => i.purpose === 'maskable'),
+     'its icons exist at the sizes it claims: 192, 512 and a maskable 512');
+  const offFile = await page.evaluate(async () => {
+    go('settings', {});
+    await new Promise(r => setTimeout(r, 250));
+    const card = document.getElementById('appInstall');
+    /* Over file:// the browser will not even list registrations — asking
+       throws — so the question is whether anything controls the page. */
+    let regs = 0;
+    try { regs = (await navigator.serviceWorker.getRegistrations()).length; } catch (e) { regs = 0; }
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) regs++;
+    return { regs: regs,
+             text: card ? card.textContent : '', link: card && card.querySelector('a') ? card.querySelector('a').href : '' };
+  });
+  is(offFile.regs === 0, 'opened as a file, no service worker is registered — the app runs as it always has');
+  is(/Replace/.test(offFile.text) && offFile.link === 'https://salihcan-collab.github.io/kelime-defteri/',
+     'and Settings points to the published app and says how to bring the words across');
 
   /* ------------------------------------------------------------------ *
      14. Nothing threw along the way.

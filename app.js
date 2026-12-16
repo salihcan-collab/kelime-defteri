@@ -131,6 +131,10 @@ function applyAppearance() {
   r.dataset.font = s.font;   r.dataset.size = s.size;
   /* One switch over all eight typefaces rather than an italic of each. */
   r.dataset.italic = s.italic ? 'on' : 'off';
+  /* The installed app's title bar wears the theme too, not the dark one the
+     manifest had to name before any theme was known. */
+  const bar = document.querySelector('meta[name="theme-color"]');
+  if (bar) bar.content = getComputedStyle(r).getPropertyValue('--bg').trim() || '#0e1014';
 }
 
 /* ---------- routing ---------------------------------------------------------- */
@@ -4528,6 +4532,7 @@ function renderSettings(host) {
       '</div>' +
     '</div>' +
 
+    appInstallCard() +
     '<div class="section-title"><h2>Your data</h2></div>' +
     '<div class="card">' +
       (Store.memoryOnly
@@ -4647,6 +4652,12 @@ function bindSettings(host) {
     if (e.target.closest('[data-act="backup"]')) {
       download('lexio-backup-' + stamp() + '.json', Store.exportJSON());
       toast('Backup downloaded', 'ok'); return render('settings');
+    }
+    if (e.target.closest('[data-act="install-app"]') && installOffer) {
+      const offer = installOffer;
+      installOffer = null;                  /* the browser hands it out once */
+      offer.prompt();
+      return offer.userChoice.then(() => render('settings'));
     }
     const snapGet = e.target.closest('[data-snap-get]');
     if (snapGet) {
@@ -4860,9 +4871,87 @@ function restoreDialog() {
 /* ==========================================================================
    Boot
    ========================================================================== */
+/* ---------- Lexio as an installed app ------------------------------------------
+   Published on GitHub Pages, Lexio installs from its web address as an app of
+   its own: a window, a Start-menu icon, no connection needed once installed.
+   sw.js keeps the files; this side registers it, says when an update has been
+   fetched, and holds the browser's install offer for the button in Settings.
+
+   Opened as a file by double-clicking, none of this applies — there is no web
+   address to install from — and the app runs exactly as it always has. */
+const APP_URL = 'https://salihcan-collab.github.io/kelime-defteri/';
+let installOffer = null;
+
+function runningInstalled() {
+  return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+}
+
+function setUpInstalledApp() {
+  if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    reg.addEventListener('updatefound', () => {
+      const next = reg.installing;
+      if (!next) return;
+      next.addEventListener('statechange', () => {
+        /* An update, not the first install: something was already running. */
+        if (next.state === 'installed' && navigator.serviceWorker.controller)
+          toast('A new version of Lexio is ready — it opens the next time you start Lexio', 'info');
+      });
+    });
+  }).catch(() => { /* a browser that refuses still runs the app as a page */ });
+  /* The browser's own offer, kept for the button rather than shown at once:
+     an install prompt nobody asked for is the first thing people dismiss. */
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installOffer = e;
+    if (currentView === 'settings') render('settings');
+  });
+  window.addEventListener('appinstalled', () => {
+    installOffer = null;
+    toast('Lexio is installed — it is in your Start menu and on your desktop', 'ok');
+    if (currentView === 'settings') render('settings');
+  });
+}
+
+/* Settings says which of four places you are in, because what to do next is
+   different in each: already in the app; offered an install; at the app's
+   address in a browser that installs from its own menu; or somewhere else —
+   a file opened by double-clicking, the local server — where the words you
+   have are kept apart from the app's address and need bringing over. */
+function appInstallCard() {
+  const here = (location.origin + location.pathname).indexOf(APP_URL) === 0;
+  const link = '<a href="' + APP_URL + '" target="_blank" rel="noopener">' +
+    esc(APP_URL.replace(/^https:\/\//, '').replace(/\/$/, '')) + '</a>';
+  let body;
+  if (runningInstalled()) {
+    body = '<p class="muted" style="margin:0">You are using the installed app. It opens from your ' +
+      'Start menu or desktop, works without a connection, and fetches each new version by itself — ' +
+      'an update opens the next time you start Lexio.</p>';
+  } else if (installOffer) {
+    body = '<p class="muted" style="margin-bottom:14px">Install Lexio and it gets a window and an icon ' +
+      'of its own, opens without a connection, and updates itself whenever a new version is published. ' +
+      'The words you have here come with it.</p>' +
+      '<div class="row"><button class="primary-btn" data-act="install-app">Install Lexio</button></div>';
+  } else if (here) {
+    body = '<p class="muted" style="margin:0">In Chrome or Edge, install it from the icon at the right end ' +
+      'of the address bar, or from the browser menu (<b>Install Lexio</b>, or <b>Apps → Install</b>). ' +
+      'If it is already installed, the same icon opens it. In Safari on a Mac: <b>File → Add to Dock</b>.</p>';
+  } else {
+    body = '<p class="muted" style="margin-bottom:10px">Lexio installs as an app from its web address, ' +
+      link + ' — a window and an icon of its own, no connection needed, and new versions by themselves.</p>' +
+      '<p class="faint" style="margin:0">The browser keeps words separately for each address, so bring ' +
+      'yours with you: <b>Download backup</b> below, then in the installed app open Settings → ' +
+      '<b>Restore from backup</b> and choose <b>Replace</b>.</p>';
+  }
+  return '<div class="section-title"><h2>Lexio as an app</h2>' +
+      '<span class="hint">' + (runningInstalled() ? 'Installed' : 'Install once, open like any program') + '</span></div>' +
+    '<div class="card" id="appInstall">' + body + '</div>';
+}
+
 function boot() {
   Store.load();
   applyAppearance();
+  setUpInstalledApp();
 
   /* An older collection has just had its starter words brought up to date.
      Say so — words appearing on their own would otherwise be alarming. */
